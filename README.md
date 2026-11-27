@@ -132,3 +132,9 @@ This section supplements the maintainer-authored README above; it does not repla
 - Tokenizing a short sentence into token IDs
 - Processing a large document collection in batches
 - Comparing CPU and GPU tokenization throughput
+
+---
+
+## Repository navigation
+
+[Alphabetical file index](FILE_INDEX.md)
