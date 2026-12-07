@@ -1,5 +1,29 @@
 # TokenBurst
 
+<!-- BOOK-NAV-START -->
+## Contents
+
+| Chapter | Type |
+|---|---|
+| 01 · [What It Does](#what-it-does) | Chapter |
+| 02 · [Benchmark](#benchmark) | Chapter |
+| 03 · [Build](#build) | Chapter |
+| 04 · [Usage](#usage) | Chapter |
+| 05 · [Repo Structure](#repo-structure) | Chapter |
+| 06 · [Tech Stack](#tech-stack) | Chapter |
+| 07 · [Roadmap](#roadmap) | Chapter |
+| 08 · [License](#license) | Chapter |
+| 09 · [Author](#author) | Chapter |
+| 10 · [AI-maintained project notes (secondary — 2026-11-13)](#ai-maintained-project-notes-secondary-2026-11-13) | Chapter |
+| 11 · [Engineering Audit & Handover — 2026-11-17](#engineering-audit-handover-2026-11-17) | Chapter |
+| 12 · [Confirmed findings](#confirmed-findings) | Section |
+| 13 · [Next actions](#next-actions) | Section |
+| 14 · [Examples Used](#examples-used) | Chapter |
+<!-- BOOK-NAV-END -->
+
+---
+
+
 > High-performance C++ tokenizer for LLM pipelines. GPU-accelerated, streaming, 40x faster than Python.
 
 TokenBurst converts text into token IDs at scale. Built for LLM training, RAG systems, and inference servers.
@@ -133,8 +157,3 @@ This section supplements the maintainer-authored README above; it does not repla
 - Processing a large document collection in batches
 - Comparing CPU and GPU tokenization throughput
 
----
-
-## Repository navigation
-
-[Alphabetical file index](FILE_INDEX.md)
