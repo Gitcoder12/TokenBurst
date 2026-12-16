@@ -92,38 +92,58 @@ bool Tokenizer::load(const std::string& vocab_path, const std::string& merges_pa
 
 // Split UTF-8 string into individual code-point tokens.
 std::vector<std::string> Tokenizer::split_utf8(const std::string& text) const {
-    std::vector<std::string> out;
-    size_t i = 0;
-    const size_t n = text.size();
+    std::vector<std::string> output;
+    size_t index = 0;
+    const size_t length = text.size();
 
-    while (i < n) {
-        const unsigned char c = static_cast<unsigned char>(text[i]);
-        size_t len = 1;
+    while (index < length) {
+        const unsigned char first = static_cast<unsigned char>(text[index]);
+        size_t width = 0;
+        unsigned code_point = 0;
+        unsigned minimum_code_point = 0;
 
-        if (c < 0x80) {
-            len = 1;
-        } else if ((c & 0xE0) == 0xC0) {
-            len = 2;
-        } else if ((c & 0xF0) == 0xE0) {
-            len = 3;
-        } else if ((c & 0xF8) == 0xF0) {
-            len = 4;
+        if (first <= 0x7F) {
+            width = 1;
+            code_point = first;
+        } else if (first >= 0xC2 && first <= 0xDF) {
+            width = 2;
+            code_point = first & 0x1F;
+            minimum_code_point = 0x80;
+        } else if (first >= 0xE0 && first <= 0xEF) {
+            width = 3;
+            code_point = first & 0x0F;
+            minimum_code_point = 0x800;
+        } else if (first >= 0xF0 && first <= 0xF4) {
+            width = 4;
+            code_point = first & 0x07;
+            minimum_code_point = 0x10000;
+        } else {
+            throw std::runtime_error("TokenBurst input contains an invalid UTF-8 leading byte");
         }
 
-        if (i + len > n) {
+        if (index + width > length) {
             throw std::runtime_error("TokenBurst input contains an incomplete UTF-8 sequence");
         }
-        for (size_t offset = 1; offset < len; ++offset) {
-            const unsigned char continuation = static_cast<unsigned char>(text[i + offset]);
+
+        for (size_t offset = 1; offset < width; ++offset) {
+            const unsigned char continuation =
+                static_cast<unsigned char>(text[index + offset]);
             if ((continuation & 0xC0) != 0x80) {
-                throw std::runtime_error("TokenBurst input contains an invalid UTF-8 sequence");
+                throw std::runtime_error("TokenBurst input contains an invalid UTF-8 continuation byte");
             }
+            code_point = (code_point << 6) | (continuation & 0x3F);
         }
 
-        out.push_back(text.substr(i, len));
-        i += len;
+        if ((width > 1 && code_point < minimum_code_point) ||
+            code_point > 0x10FFFF ||
+            (code_point >= 0xD800 && code_point <= 0xDFFF)) {
+            throw std::runtime_error("TokenBurst input contains an invalid UTF-8 code point");
+        }
+
+        output.push_back(text.substr(index, width));
+        index += width;
     }
-    return out;
+    return output;
 }
 
 // Find the lowest-ranked available adjacent token-ID pair.
