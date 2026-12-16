@@ -21,7 +21,7 @@ static int failed = 0;
 int main() {
     // ---------- setup ----------
     Tokenizer tok;
-    if (!tok.load("data/vocab.json")) {
+    if (!tok.load("data/vocab.json", "data/merges.txt")) {
         printf("error: cannot load data/vocab.json — run from repo root\n");
         return 1;
     }
@@ -100,10 +100,10 @@ int main() {
     {
         std::string s = "Tokenburst burns fast, its working.";
         auto ids = tok.encode(s);
-        printf("  signature: '%s' -> %zu tokens\n", s.c_str(), ids.size());
-        CHECK(!ids.empty(), "signature sentence -> non-empty");
-        CHECK(ids.size() < s.size(), "signature sentence compresses vs raw chars");
-    }
+        printf("  signature: '%s' -> %zu tokens\\n", s.c_str(), ids.size());
+        CHECK(ids.size() == 1 && ids[0] == 65,
+              "explicit merge ranks produce the signature token ID 65");
+        CHECK(tok.decode(ids) == s, "signature token decodes losslessly");
 
     // ---------- round-trip ----------
     {
@@ -126,6 +126,28 @@ int main() {
     {
         std::string s = "fast";
         CHECK(tok.decode(tok.encode(s)) == s, "round-trip: 'fast'");
+    }
+
+    // ---------- explicit BPE v1 merge outputs ----------
+    {
+        auto ids = tok.encode("Tokenburst");
+        CHECK(ids.size() == 1 && ids[0] == 50,
+              "Tokenburst uses its explicit vocabulary token");
+    }
+    {
+        auto ids = tok.encode("Tokenburst burns");
+        CHECK(ids.size() == 1 && ids[0] == 54,
+              "phrase merges follow explicit rank order");
+    }
+    {
+        auto ids = tok.encode("Tokenburst burns fast, its");
+        CHECK(ids.size() == 1 && ids[0] == 63,
+              "comma-space phrase uses its explicit merge path");
+    }
+    {
+        auto ids = tok.encode("working.");
+        CHECK(ids.size() == 1 && ids[0] == 60,
+              "working plus full stop uses its explicit merge");
     }
 
     // ---------- determinism ----------
@@ -164,10 +186,24 @@ int main() {
         CHECK(tok.decode(empty).empty(), "decode empty -> empty string");
     }
 
-    // ---------- unknown id ----------
+    // ---------- invalid token ID and UTF-8 ----------
     {
-        std::string s = tok.vocab().get_token(999999);
-        CHECK(s.empty(), "unknown token ID -> empty string");
+        bool threw = false;
+        try {
+            (void)tok.decode({999999});
+        } catch (const std::out_of_range&) {
+            threw = true;
+        }
+        CHECK(threw, "decode rejects unknown token IDs");
+    }
+    {
+        bool threw = false;
+        try {
+            (void)tok.encode(std::string("\\xC3", 1));
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        CHECK(threw, "encode rejects incomplete UTF-8 sequences");
     }
 
     printf("\n%d passed, %d failed\n", passed, failed);
