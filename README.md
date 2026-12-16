@@ -97,7 +97,7 @@ Dha## Validation status — 2026-12-16
 - The advertised throughput values and ~39× speedup have not been independently reproduced.
 - The inspected encoder does not establish canonical GPT-2/tiktoken byte-level pre-tokenization and merge-rank compatibility.
 - Unknown tokens now raise an explicit error instead of being silently dropped; full lossless encode/decode compatibility still requires golden tests against the target tokenizer specification.
-- The repository has one basic tokenizer test file and no CI workflow in the inspected branch.
+- A CPU-only CMake build and one CTest target now run in GitHub Actions; the current CI run passed. CUDA compilation and GPU equivalence are not covered by this workflow.
 - Do not use this implementation as a production tokenizer or treat the benchmark table as a performance guarantee.
 
 Before making a compatibility or speed claim, publish the exact reference tokenizer, vocabulary, dataset, hardware, compiler flags, build mode, and reproducible benchmark command, then add golden token-ID tests and lossless Unicode tests.
