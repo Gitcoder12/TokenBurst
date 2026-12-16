@@ -1,0 +1,26 @@
+name: C++ CI
+
+on:
+  push:
+    branches: [main, unified]
+  pull_request:
+    branches: [main, unified]
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CMake and compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++
+      - name: Configure CPU-only build
+        run: cmake -S . -B build -DTOKENBURST_ENABLE_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
