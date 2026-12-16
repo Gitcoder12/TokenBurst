@@ -247,6 +247,24 @@ int main() {
               "vocabulary loader accepts a valid contiguous mapping");
     }
 
+    {
+        const std::vector<std::string> invalid_utf8 = {
+            std::string("\xC0\xAF", 2),      // overlong encoding
+            std::string("\xED\xA0\x80", 3),  // UTF-8 encoded surrogate
+            std::string("\xF4\x90\x80\x80", 4), // above U+10FFFF
+            std::string("\xFF", 1)           // invalid leading byte
+        };
+        bool all_rejected = true;
+        for (const auto& value : invalid_utf8) {
+            try {
+                (void)tok.encode(value);
+                all_rejected = false;
+            } catch (const std::runtime_error&) {
+            }
+        }
+        CHECK(all_rejected, "encode rejects invalid UTF-8 code points and leading bytes");
+    }
+
     printf("\n%d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }
