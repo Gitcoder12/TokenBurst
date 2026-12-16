@@ -3,19 +3,19 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <string>
 #include <vector>
 
 #include "tokenizer.h"
-#include "vocab.h"
 
 using namespace tokenburst;
 
 static void print_usage() {
-    printf("TokenBurst v0.2\n");
+    printf("TokenBurst Character BPE v1\n");
     printf("Usage:\n");
-    printf("  tokenburst --vocab <path> \"text to encode\"\n");
-    printf("  tokenburst --vocab <path> --file <path>\n");
+    printf("  burst_cpu --vocab <path> --merges <path> \"text to encode\"\n");
+    printf("  burst_cpu --vocab <path> --merges <path> --file <path>\n");
     printf("\n");
 }
 
@@ -26,44 +26,74 @@ int main(int argc, char** argv) {
     }
 
     std::string vocab_path;
+    std::string merges_path = "data/merges.txt";
     std::string text;
     std::string file_path;
 
-    for (int i = 1; i < argc; i++) {
-        std::string arg = argv[i];
-        if (arg == "--vocab" && i + 1 < argc) {
-            vocab_path = argv[++i];
-        } else if (arg == "--file" && i + 1 < argc) {
-            file_path = argv[++i];
+    for (int index = 1; index < argc; ++index) {
+        const std::string argument = argv[index];
+        if (argument == "--vocab" && index + 1 < argc) {
+            vocab_path = argv[++index];
+        } else if (argument == "--merges" && index + 1 < argc) {
+            merges_path = argv[++index];
+        } else if (argument == "--file" && index + 1 < argc) {
+            file_path = argv[++index];
         } else {
-            text = arg;
+            if (!text.empty()) {
+                fprintf(stderr, "error: unexpected extra argument '%s'\n", argument.c_str());
+                print_usage();
+                return 1;
+            }
+            text = argument;
         }
     }
 
     if (vocab_path.empty()) {
-        fprintf(stderr, "error: --vocab <path> required\n");
+        fprintf(stderr, "error: --vocab <path> is required\n");
+        print_usage();
         return 1;
     }
 
-    Tokenizer tok;
-    if (!tok.load(vocab_path)) {
-        fprintf(stderr, "error: failed to load vocab\n");
+    Tokenizer tokenizer;
+    if (!tokenizer.load(vocab_path, merges_path)) {
+        fprintf(stderr, "error: failed to load vocabulary or explicit merge table\n");
         return 1;
     }
 
-    // Read text from file if provided
     if (!file_path.empty()) {
-        FILE* f = fopen(file_path.c_str(), "rb");
-        if (!f) {
+        FILE* file = fopen(file_path.c_str(), "rb");
+        if (!file) {
             fprintf(stderr, "error: cannot open %s\n", file_path.c_str());
             return 1;
         }
-        fseek(f, 0, SEEK_END);
-        long sz = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        text.resize(sz);
-        fread(&text[0], 1, sz, f);
-        fclose(f);
+
+        if (fseek(file, 0, SEEK_END) != 0) {
+            fprintf(stderr, "error: cannot seek %s\n", file_path.c_str());
+            fclose(file);
+            return 1;
+        }
+        const long size = ftell(file);
+        if (size < 0 || size > 100 * 1024 * 1024) {
+            fprintf(stderr, "error: input file size is invalid or exceeds 100 MiB\n");
+            fclose(file);
+            return 1;
+        }
+        if (fseek(file, 0, SEEK_SET) != 0) {
+            fprintf(stderr, "error: cannot rewind %s\n", file_path.c_str());
+            fclose(file);
+            return 1;
+        }
+
+        text.resize(static_cast<size_t>(size));
+        if (!text.empty()) {
+            const size_t read = fread(text.data(), 1, text.size(), file);
+            if (read != text.size()) {
+                fprintf(stderr, "error: failed to read complete input file\n");
+                fclose(file);
+                return 1;
+            }
+        }
+        fclose(file);
     }
 
     if (text.empty()) {
@@ -71,22 +101,28 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // Encode
-    std::vector<int64_t> tokens = tok.encode(text);
+    try {
+        const std::vector<int64_t> tokens = tokenizer.encode(text);
+        const std::string decoded = tokenizer.decode(tokens);
 
-    // Print tokens
-    printf("Input length: %zu bytes\n", text.size());
-    printf("Token count:  %zu\n", tokens.size());
-    printf("Tokens: ");
-    for (size_t i = 0; i < tokens.size(); i++) {
-        printf("%lld", (long long)tokens[i]);
-        if (i + 1 < tokens.size()) printf(", ");
+        printf("Input length: %zu bytes\n", text.size());
+        printf("Token count:  %zu\n", tokens.size());
+        printf("Tokens: ");
+        for (size_t index = 0; index < tokens.size(); ++index) {
+            printf("%lld", static_cast<long long>(tokens[index]));
+            if (index + 1 < tokens.size()) {
+                printf(", ");
+            }
+        }
+        printf("\n\nDecoded: %s\n", decoded.c_str());
+        if (decoded != text) {
+            fprintf(stderr, "error: encode/decode round-trip mismatch\n");
+            return 2;
+        }
+    } catch (const std::exception& error) {
+        fprintf(stderr, "error: %s\n", error.what());
+        return 2;
     }
-    printf("\n");
-
-    // Round-trip test
-    std::string decoded = tok.decode(tokens);
-    printf("\nDecoded: %s\n", decoded.c_str());
 
     return 0;
 }
