@@ -141,12 +141,22 @@ int main() {
         CHECK(ids.empty(), "empty input -> empty tokens");
     }
     {
-        auto ids = tok.encode("zzz");
-        CHECK(ids.empty(), "unknown chars -> empty tokens");
+        bool threw = false;
+        try {
+            (void)tok.encode("zzz");
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        CHECK(threw, "unknown characters raise instead of being silently dropped");
     }
     {
-        auto ids = tok.encode("!!!");
-        CHECK(ids.empty(), "punctuation not in vocab -> empty");
+        bool threw = false;
+        try {
+            (void)tok.encode("!!!");
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        CHECK(threw, "unsupported punctuation raises instead of losing input");
     }
     {
         std::vector<int64_t> empty;
