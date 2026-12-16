@@ -2,6 +2,7 @@
 // TokenBurst — test suite.
 
 #include <cstdio>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -206,6 +207,44 @@ int main() {
             threw = true;
         }
         CHECK(threw, "encode rejects incomplete UTF-8 sequences");
+    }
+
+    // ---------- vocabulary file validation ----------
+    {
+        const std::string path = "data/.tokenburst-invalid-vocab-test.json";
+        const std::vector<std::string> invalid_documents = {
+            R"({"negative": -1})",
+            R"({"too_large": 99999999999999999999999999999999})",
+            R"({"first": 0, "duplicate_id": 0})",
+            R"({"gap": 1})",
+            R"({"trailing": 0,})",
+            R"({"bad_escape": "\q"})"
+        };
+        Vocab validator;
+        bool all_rejected = true;
+        for (const auto& document : invalid_documents) {
+            {
+                std::ofstream output(path, std::ios::binary);
+                output << document;
+            }
+            if (validator.load(path)) {
+                all_rejected = false;
+            }
+            std::remove(path.c_str());
+        }
+        CHECK(all_rejected, "vocabulary loader rejects malformed or unsafe IDs");
+    }
+    {
+        const std::string path = "data/.tokenburst-valid-vocab-test.json";
+        {
+            std::ofstream output(path, std::ios::binary);
+            output << R"({"A": 0, "B": 1})";
+        }
+        Vocab validator;
+        const bool loaded = validator.load(path);
+        std::remove(path.c_str());
+        CHECK(loaded && validator.get_id("B") == 1,
+              "vocabulary loader accepts a valid contiguous mapping");
     }
 
     printf("\n%d passed, %d failed\n", passed, failed);
