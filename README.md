@@ -96,7 +96,7 @@ Dha## Validation status — 2026-12-16
 
 - The advertised throughput values and ~39× speedup have not been independently reproduced.
 - The inspected encoder does not establish canonical GPT-2/tiktoken byte-level pre-tokenization and merge-rank compatibility.
-- Unknown tokens can be skipped, so lossless encode/decode behavior is not established.
+- Unknown tokens now raise an explicit error instead of being silently dropped; full lossless encode/decode compatibility still requires golden tests against the target tokenizer specification.
 - The repository has one basic tokenizer test file and no CI workflow in the inspected branch.
 - Do not use this implementation as a production tokenizer or treat the benchmark table as a performance guarantee.
 
