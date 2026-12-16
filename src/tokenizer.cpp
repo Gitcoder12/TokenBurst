@@ -7,6 +7,7 @@
 #include <iostream>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 
 namespace tokenburst {
 
@@ -105,8 +106,9 @@ std::vector<int64_t> Tokenizer::encode(const std::string& text) const {
     for (const auto& tok : merged) {
         int64_t id = vocab_.get_id(tok);
         if (id < 0) {
-            // Unknown token — skip (or could use <unk>)
-            continue;
+            throw std::runtime_error(
+                "TokenBurst vocabulary cannot encode input losslessly; unknown token encountered"
+            );
         }
         ids.push_back(id);
     }
