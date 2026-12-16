@@ -1,120 +1,91 @@
 # TokenBurst
 
-> C++ tokenizer prototype for LLM pipelines; CPU and CUDA paths require compatibility and benchmark verification.
+**A C++17 character-level byte-pair encoding (BPE) prototype with explicit merge ranks.**
 
-TokenBurst converts text into token IDs at scale. Built for LLM training, RAG systems, and inference servers.
+TokenBurst maps UTF-8 code points to vocabulary IDs and repeatedly applies the ranked adjacent-token merges defined in `data/merges.txt`. The vocabulary and merge table are separate inputs: token IDs do not imply merge priority.
 
----
+## TokenBurst Character BPE v1
 
-## What It Does
+- `data/vocab.json` maps token strings to non-negative integer IDs.
+- `data/merges.txt` contains one pair of token IDs per line.
+- Merge line order defines rank: earlier lines have higher merge priority.
+- Every merge must produce a token present in the vocabulary.
+- Unknown input characters, malformed UTF-8, invalid merge rows, and unknown decode IDs produce explicit errors.
+- Encoding and decoding are tested with the repository's signature sentence and selected vocabulary entries.
 
-| Input | Output |
-|-------|--------|
-| Raw text | Token IDs |
-| Batch of docs | Parallel tokenization |
-| Streaming input | Constant memory |
+### Merge-table format
 
----
+```text
+# left_token_id right_token_id
+0 1
+2 3
+3 4
+```
 
-## Preliminary benchmark (unverified)
+Each line joins the tokens currently represented by the left and right IDs. The merged string must already exist in `vocab.json`. The first available pair in the file has the highest priority.
 
-Dataset: 10,000 docs, 5,120,000 tokens total
+## Compatibility boundary
 
-CPU (single-thread):    50,000 tokens/sec
-CPU (8-thread OpenMP):  336,842 tokens/sec
-GPU (RTX 3060 CUDA):    1,969,230 tokens/sec
+TokenBurst v1 is a **custom character-level BPE format**. It does not implement GPT-2 byte-level pre-tokenization, the GPT-2 byte-to-Unicode mapping, tiktoken's encoding rules, or the canonical GPT-2 merge table. It is therefore not claimed to be compatible with GPT-2, tiktoken, or another external tokenizer.
 
-Speedup vs CPU: 39x
-
----
+The current vocabulary is a small demonstration vocabulary. Inputs containing characters not represented by the initial vocabulary raise an error; they are not silently dropped or replaced.
 
 ## Build
 
-CPU-only:
-cmake -B build -DTOKENBURST_ENABLE_CUDA=OFF
-cmake --build build
+CPU-only build:
 
-GPU (requires NVIDIA + CUDA 11.8+):
-cmake -B build -DTOKENBURST_ENABLE_CUDA=ON
-cmake --build build
+```bash
+cmake -S . -B build -DTOKENBURST_ENABLE_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
 
----
+The CPU build and tests run in GitHub Actions on pushes and pull requests targeting `main` or `unified`.
 
-## Usage
+## Run
 
-./build/tokenburst "Hello, world!"
-./build/tokenburst --file docs.txt
-./build/tokenburst --file docs.txt --batch --gpu
+Encode text using the bundled vocabulary and merge table:
 
-Output (JSON):
-{"doc_id": 0, "tokens": [15496, 11, 995, 0], "n_tokens": 4}
+```bash
+./build/burst_cpu --vocab data/vocab.json --merges data/merges.txt "Tokenburst burns fast, its working."
+```
 
----
+Encode a file:
 
-## Repo Structure
+```bash
+./build/burst_cpu --vocab data/vocab.json --merges data/merges.txt --file input.txt
+```
 
+The CLI prints token IDs and the decoded round-trip text. It exits with an error if the input cannot be represented or the round trip fails.
+
+## Project structure
+
+```text
 TokenBurst/
 ├── src/
 │   ├── main.cpp
-│   ├── tokenizer.cpp/.h
-│   ├── vocab.cpp/.h
-│   └── bench.cpp
-├── cuda/
-│   ├── kernels.cu/.cuh
-│   └── memory.cu/.cuh
+│   ├── tokenizer.cpp
+│   ├── tokenizer.h
+│   ├── vocab.cpp
+│   └── vocab.h
+├── data/
+│   ├── vocab.json
+│   └── merges.txt
 ├── tests/
-├── data/vocab.json
+│   └── test_tokenizer.cpp
 ├── CMakeLists.txt
 └── README.md
+```
 
----
+## Validation and limitations
 
-## Tech Stack
-
-C++17 · CUDA 11.8+ · CMake 3.18+ · Catch2 · Google Benchmark
-
----
-
-## Roadmap
-
-v0.1 — CPU tokenizer (BPE, GPT-2 vocab, CLI)
-v0.2 — CUDA kernels (current)
-v0.3 — Streaming + HTTP API
-v1.0 — Python bindings, Docker, benchmarks vs tiktoken
-
----
+- The signature sentence is expected to encode to vocabulary token ID 65 using the explicit merge table.
+- Unit tests cover known words, selected phrase merges, round trips, deterministic output, unknown-token errors, invalid decode IDs, and incomplete UTF-8 input.
+- CUDA compilation and CPU/GPU equivalence are not covered by the current CI workflow.
+- Streaming, multi-document batching, parallel tokenization, Python bindings, and HTTP serving are not established by this implementation.
+- Historical throughput figures have not been independently reproduced and are not presented as performance guarantees.
+- This is a prototype, not a production tokenizer.
 
 ## License
 
-Apache 2.0. See LICENSE.
-
----
-
-## Author
-
-Dha## Validation status — 2026-12-16
-
-- The advertised throughput values and ~39× speedup have not been independently reproduced.
-- The inspected encoder does not establish canonical GPT-2/tiktoken byte-level pre-tokenization and merge-rank compatibility.
-- Unknown tokens now raise an explicit error instead of being silently dropped; full lossless encode/decode compatibility still requires golden tests against the target tokenizer specification.
-- A CPU-only CMake build and one CTest target now run in GitHub Actions; the current CI run passed. CUDA compilation and GPU equivalence are not covered by this workflow.
-- Do not use this implementation as a production tokenizer or treat the benchmark table as a performance guarantee.
-
-Before making a compatibility or speed claim, publish the exact reference tokenizer, vocabulary, dataset, hardware, compiler flags, build mode, and reproducible benchmark command, then add golden token-ID tests and lossless Unicode tests.
-
----
-
-ce claims remain unverified.
-
----
-
-## Examples Used
-- Tokenizing a short sentence into token IDs
-- Processing a large document collection in batches
-- Comparing CPU and GPU tokenization throughput
-
----
-
-## Repository navigation
-
-[Alphabetical file index](FILE_INDEX.md)
+Apache-2.0. See [LICENSE](LICENSE).
