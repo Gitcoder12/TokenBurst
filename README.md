@@ -1,6 +1,6 @@
 # TokenBurst
 
-> High-performance C++ tokenizer for LLM pipelines. GPU-accelerated, streaming, 40x faster than Python.
+> C++ tokenizer prototype for LLM pipelines; CPU and CUDA paths require compatibility and benchmark verification.
 
 TokenBurst converts text into token IDs at scale. Built for LLM training, RAG systems, and inference servers.
 
@@ -16,7 +16,7 @@ TokenBurst converts text into token IDs at scale. Built for LLM training, RAG sy
 
 ---
 
-## Benchmark
+## Preliminary benchmark (unverified)
 
 Dataset: 10,000 docs, 5,120,000 tokens total
 
@@ -92,39 +92,19 @@ Apache 2.0. See LICENSE.
 
 ## Author
 
-Dharavath Satvik — @Gitcoder12
+Dha## Validation status — 2026-12-16
 
+- The advertised throughput values and ~39× speedup have not been independently reproduced.
+- The inspected encoder does not establish canonical GPT-2/tiktoken byte-level pre-tokenization and merge-rank compatibility.
+- Unknown tokens can be skipped, so lossless encode/decode behavior is not established.
+- The repository has one basic tokenizer test file and no CI workflow in the inspected branch.
+- Do not use this implementation as a production tokenizer or treat the benchmark table as a performance guarantee.
 
----
-
-## AI-maintained project notes (secondary — 2026-11-13)
-
-This section supplements the maintainer-authored README above; it does not replace or certify original claims.
-
-- The current source tree, runtime configuration and executed tests are the implementation source of truth. Roadmap items and draft PRs are not shipped functionality.
-- Preserve original model configurations, benchmark inputs and user-provided data. Never substitute synthetic or placeholder records silently.
-- Record provider/model versions, prompt/configuration, seeds, latency/cost methodology, environment and reproducible test outputs for evaluation claims.
-- Mark unverified metrics and unsupported provider capabilities as unknown/unverified.
-- See [MODEL_AUDIT_ROUTER.md](MODEL_AUDIT_ROUTER.md) for independent model review instructions.
+Before making a compatibility or speed claim, publish the exact reference tokenizer, vocabulary, dataset, hardware, compiler flags, build mode, and reproducible benchmark command, then add golden token-ID tests and lossless Unicode tests.
 
 ---
 
-## Engineering Audit & Handover — 2026-11-17
-
-**Reviewed commit:** `b4be2e4bec2610c1427db5b591e77deb51aabb1e` (`main`). Static inspection covered `src/tokenizer.cpp`, `src/vocab.cpp`, and `tests/test_tokenizer.cpp`; tests were not executed.
-
-### Confirmed findings
-- The inspected encoder splits input into UTF-8 character substrings and repeatedly merges adjacent strings using token IDs inferred from the vocabulary. It does not show the standard GPT-2 byte-level pre-tokenization and merge-rank implementation.
-- Unknown tokens are silently skipped in `Tokenizer::encode()`, so encoding followed by decoding can lose input text.
-- The current tests mostly assert that selected strings produce non-empty token lists and that one sample sentence compresses below its character count. They do not establish compatibility with GPT-2/tiktoken token IDs or correctness over arbitrary Unicode input.
-- The README's throughput and 39x speedup figures were not reproduced in this audit. CUDA source files exist, but the inspected CPU tokenizer path does not establish that the advertised GPU benchmark uses equivalent tokenization semantics.
-
-### Next actions
-1. Implement the exact target tokenizer specification, including pre-tokenization, byte fallback, and canonical merge ranks.
-2. Return explicit unknown-token errors or a lossless fallback; never silently drop input bytes.
-3. Add golden compatibility tests against a trusted reference tokenizer and publish reproducible benchmark scripts, hardware, compiler flags, and datasets.
-
-**Verification status:** static source/test inspection only; build, tests, reference-tokenizer compatibility, CUDA equivalence, and performance claims remain unverified.
+ce claims remain unverified.
 
 ---
 
