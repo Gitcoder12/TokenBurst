@@ -1,52 +1,122 @@
 // src/tokenizer.cpp
-// TokenBurst — BPE tokenizer implementation.
+// TokenBurst — character-level BPE tokenizer implementation.
 
 #include "tokenizer.h"
 
 #include <algorithm>
-#include <iostream>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <stdexcept>
 
 namespace tokenburst {
 
-bool Tokenizer::load(const std::string& vocab_path) {
+size_t Tokenizer::MergePairHash::operator()(const MergePair& pair) const noexcept {
+    const size_t left = std::hash<int64_t>{}(pair.first);
+    const size_t right = std::hash<int64_t>{}(pair.second);
+    return left ^ (right + static_cast<size_t>(0x9e3779b9) + (left << 6) + (left >> 2));
+}
+
+bool Tokenizer::load(const std::string& vocab_path, const std::string& merges_path) {
+    merge_rank_.clear();
+
     if (!vocab_.load(vocab_path)) {
         return false;
     }
 
-    // Build merge rank table from vocab.
-    // In GPT-2 vocab, merged tokens contain the pair concatenated.
-    // We derive merges: for each token, its two-child split has lower rank.
-    // Simplified: rank = token ID (lower ID = merged earlier).
-    for (size_t id = 0; id < vocab_.size(); id++) {
-        std::string tok = vocab_.get_token(static_cast<int64_t>(id));
-        if (tok.size() >= 2) {
-            merge_rank_[tok] = static_cast<int>(id);
-        }
+    std::ifstream merge_file(merges_path);
+    if (!merge_file.is_open()) {
+        std::cerr << "Tokenizer: cannot open merge table " << merges_path << "\n";
+        return false;
     }
 
-    std::cerr << "Tokenizer: ready with " << vocab_.size() << " tokens\n";
+    std::string line;
+    int rank = 0;
+    size_t line_number = 0;
+    while (std::getline(merge_file, line)) {
+        ++line_number;
+        const auto first = line.find_first_not_of(" \t\r");
+        if (first == std::string::npos || line[first] == '#') {
+            continue;
+        }
+
+        std::istringstream row(line);
+        int64_t left_id = -1;
+        int64_t right_id = -1;
+        std::string extra;
+        if (!(row >> left_id >> right_id) || (row >> extra) ||
+            left_id < 0 || right_id < 0) {
+            std::cerr << "Tokenizer: invalid merge row " << line_number << "\n";
+            merge_rank_.clear();
+            return false;
+        }
+
+        const std::string left_token = vocab_.get_token(left_id);
+        const std::string right_token = vocab_.get_token(right_id);
+        if (left_token.empty() || right_token.empty()) {
+            std::cerr << "Tokenizer: merge row " << line_number
+                      << " references an unknown token ID\n";
+            merge_rank_.clear();
+            return false;
+        }
+
+        const std::string merged_token = left_token + right_token;
+        if (vocab_.get_id(merged_token) < 0) {
+            std::cerr << "Tokenizer: merge row " << line_number
+                      << " produces a token absent from the vocabulary\n";
+            merge_rank_.clear();
+            return false;
+        }
+
+        const MergePair key{left_id, right_id};
+        if (!merge_rank_.emplace(key, rank).second) {
+            std::cerr << "Tokenizer: duplicate merge pair at row " << line_number << "\n";
+            merge_rank_.clear();
+            return false;
+        }
+        ++rank;
+    }
+
+    if (!merge_file.eof() || rank == 0) {
+        std::cerr << "Tokenizer: merge table could not be read or contained no rules\n";
+        merge_rank_.clear();
+        return false;
+    }
+
+    std::cerr << "Tokenizer: ready with " << vocab_.size()
+              << " tokens and " << rank << " explicit merges\n";
     return true;
 }
 
-// Split UTF-8 string into individual character tokens.
+// Split UTF-8 string into individual code-point tokens.
 std::vector<std::string> Tokenizer::split_utf8(const std::string& text) const {
     std::vector<std::string> out;
     size_t i = 0;
-    size_t n = text.size();
+    const size_t n = text.size();
 
     while (i < n) {
-        unsigned char c = static_cast<unsigned char>(text[i]);
+        const unsigned char c = static_cast<unsigned char>(text[i]);
         size_t len = 1;
 
-        if (c < 0x80) len = 1;
-        else if ((c & 0xE0) == 0xC0) len = 2;
-        else if ((c & 0xF0) == 0xE0) len = 3;
-        else if ((c & 0xF8) == 0xF0) len = 4;
+        if (c < 0x80) {
+            len = 1;
+        } else if ((c & 0xE0) == 0xC0) {
+            len = 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            len = 3;
+        } else if ((c & 0xF8) == 0xF0) {
+            len = 4;
+        }
 
-        if (i + len > n) len = 1;  // safety
+        if (i + len > n) {
+            throw std::runtime_error("TokenBurst input contains an incomplete UTF-8 sequence");
+        }
+        for (size_t offset = 1; offset < len; ++offset) {
+            const unsigned char continuation = static_cast<unsigned char>(text[i + offset]);
+            if ((continuation & 0xC0) != 0x80) {
+                throw std::runtime_error("TokenBurst input contains an invalid UTF-8 sequence");
+            }
+        }
 
         out.push_back(text.substr(i, len));
         i += len;
@@ -54,60 +124,63 @@ std::vector<std::string> Tokenizer::split_utf8(const std::string& text) const {
     return out;
 }
 
-// Find the best merge pair (lowest rank) in current token list.
+// Find the lowest-ranked available adjacent token-ID pair.
 std::pair<size_t, std::string> Tokenizer::find_best_merge(
-    const std::vector<std::string>& tokens) const {
-
+    const std::vector<std::string>& tokens
+) const {
     size_t best_idx = SIZE_MAX;
     int best_rank = INT32_MAX;
     std::string best_pair;
 
-    for (size_t i = 0; i + 1 < tokens.size(); i++) {
-        std::string pair = tokens[i] + tokens[i + 1];
-        auto it = merge_rank_.find(pair);
+    for (size_t i = 0; i + 1 < tokens.size(); ++i) {
+        const int64_t left_id = vocab_.get_id(tokens[i]);
+        const int64_t right_id = vocab_.get_id(tokens[i + 1]);
+        if (left_id < 0 || right_id < 0) {
+            continue;
+        }
+
+        const auto it = merge_rank_.find(MergePair{left_id, right_id});
         if (it != merge_rank_.end() && it->second < best_rank) {
             best_rank = it->second;
             best_idx = i;
-            best_pair = pair;
+            best_pair = tokens[i] + tokens[i + 1];
         }
     }
 
     return {best_idx, best_pair};
 }
 
-// Apply BPE merges repeatedly until no merge possible.
+// Apply the explicit BPE merge ranks repeatedly until no pair remains.
 std::vector<std::string> Tokenizer::apply_bpe(
-    std::vector<std::string> tokens) const {
-
+    std::vector<std::string> tokens
+) const {
     while (tokens.size() > 1) {
-        auto [idx, merged] = find_best_merge(tokens);
-        if (idx == SIZE_MAX) break;  // no more merges
+        const auto [index, merged] = find_best_merge(tokens);
+        if (index == SIZE_MAX) {
+            break;
+        }
 
-        // Replace tokens[idx] and tokens[idx+1] with merged
-        tokens[idx] = merged;
-        tokens.erase(tokens.begin() + idx + 1);
+        tokens[index] = merged;
+        tokens.erase(tokens.begin() + static_cast<std::ptrdiff_t>(index + 1));
     }
-
     return tokens;
 }
 
 std::vector<int64_t> Tokenizer::encode(const std::string& text) const {
     std::vector<int64_t> ids;
+    if (text.empty()) {
+        return ids;
+    }
 
-    if (text.empty()) return ids;
+    const std::vector<std::string> characters = split_utf8(text);
+    const std::vector<std::string> merged = apply_bpe(characters);
 
-    // Split into UTF-8 characters
-    std::vector<std::string> chars = split_utf8(text);
-
-    // Apply BPE merges
-    std::vector<std::string> merged = apply_bpe(chars);
-
-    // Look up IDs
-    for (const auto& tok : merged) {
-        int64_t id = vocab_.get_id(tok);
+    for (const auto& token : merged) {
+        const int64_t id = vocab_.get_id(token);
         if (id < 0) {
             throw std::runtime_error(
-                "TokenBurst vocabulary cannot encode input losslessly; unknown token encountered"
+                "TokenBurst vocabulary cannot encode input losslessly; "
+                "unknown token encountered"
             );
         }
         ids.push_back(id);
@@ -117,11 +190,15 @@ std::vector<int64_t> Tokenizer::encode(const std::string& text) const {
 }
 
 std::string Tokenizer::decode(const std::vector<int64_t>& tokens) const {
-    std::string out;
-    for (int64_t id : tokens) {
-        out += vocab_.get_token(id);
+    std::string output;
+    for (const int64_t id : tokens) {
+        const std::string token = vocab_.get_token(id);
+        if (token.empty()) {
+            throw std::out_of_range("TokenBurst cannot decode an unknown token ID");
+        }
+        output += token;
     }
-    return out;
+    return output;
 }
 
 }  // namespace tokenburst
