@@ -100,10 +100,12 @@ int main() {
     {
         std::string s = "Tokenburst burns fast, its working.";
         auto ids = tok.encode(s);
-        printf("  signature: '%s' -> %zu tokens\\n", s.c_str(), ids.size());
+        printf("  signature: '%s' -> %zu tokens\n", s.c_str(), ids.size());
         CHECK(ids.size() == 1 && ids[0] == 65,
               "explicit merge ranks produce the signature token ID 65");
         CHECK(tok.decode(ids) == s, "signature token decodes losslessly");
+
+    }
 
     // ---------- round-trip ----------
     {
