@@ -22,5 +22,7 @@ jobs:
         run: cmake -S . -B build -DTOKENBURST_ENABLE_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build --parallel 2
-      - name: Run tests
+      - name: Run tokenizer regression suite
+        run: ./build/burst_test
+      - name: Confirm CTest registration
         run: ctest --test-dir build --output-on-failure
