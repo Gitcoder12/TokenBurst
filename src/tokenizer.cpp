@@ -4,6 +4,8 @@
 #include "tokenizer.h"
 
 #include <algorithm>
+#include <climits>
+#include <cstddef>
 #include <fstream>
 #include <iostream>
 #include <sstream>
