@@ -2,6 +2,7 @@
 // TokenBurst — test suite.
 
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
