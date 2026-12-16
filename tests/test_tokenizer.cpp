@@ -201,7 +201,7 @@ int main() {
     {
         bool threw = false;
         try {
-            (void)tok.encode(std::string("\\xC3", 1));
+            (void)tok.encode(std::string("\xC3", 1));
         } catch (const std::runtime_error&) {
             threw = true;
         }
