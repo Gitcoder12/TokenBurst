@@ -138,3 +138,17 @@ This section supplements the maintainer-authored README above; it does not repla
 ## Repository navigation
 
 [Alphabetical file index](FILE_INDEX.md)
+
+## Engineering magazines & research journals
+
+**Engineering and practitioner magazines**
+- [IEEE Spectrum](https://spectrum.ieee.org/) — computer architecture, accelerators and AI systems.
+- [ACM Queue](https://queue.acm.org/) — systems engineering and performance practice.
+- [Communications of the ACM](https://cacm.acm.org/) — computing research and engineering.
+
+**Peer-reviewed research**
+- [Transactions of the Association for Computational Linguistics](https://transacl.org/) — computational linguistics and language-processing methods.
+- [Journal of Machine Learning Research](https://www.jmlr.org/) — machine-learning algorithms and evaluation.
+- [ACM Transactions on Architecture and Code Optimization](https://dl.acm.org/journal/taco) — performance and code optimization.
+
+**Evidence rule:** publish benchmark hardware, compiler flags, dataset, tokenizer equivalence, warm-up, repetitions, variance and exact commit. Avoid speedup claims without reproducible baselines.
