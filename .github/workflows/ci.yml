@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc-debug-sanitizers
+            cc: gcc
+            cxx: g++
+            build_type: Debug
+            cxx_flags: "-fsanitize=address,undefined -fno-omit-frame-pointer"
+          - name: gcc-release
+            cc: gcc
+            cxx: g++
+            build_type: Release
+            cxx_flags: ""
+          - name: clang-debug
+            cc: clang
+            cxx: clang++
+            build_type: Debug
+            cxx_flags: ""
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure (${{ matrix.name }})
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DTOKENBURST_ENABLE_CUDA=OFF \
+            -DTOKENBURST_WARNINGS_AS_ERRORS=ON \
+            -DCMAKE_CXX_FLAGS="${{ matrix.cxx_flags }}"
+
+      - name: Build (${{ matrix.name }})
+        run: cmake --build build --parallel
+
+      - name: Test (${{ matrix.name }})
+        run: ctest --test-dir build --output-on-failure

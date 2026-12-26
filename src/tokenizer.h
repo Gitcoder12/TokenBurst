@@ -3,10 +3,12 @@
 
 #pragma once
 
-#include <string>
-#include <vector>
-#include <unordered_map>
+#include <cstddef>
 #include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "vocab.h"
 
@@ -42,7 +44,7 @@ private:
 
     Vocab vocab_;
     // merge_rank_[pair] = rank (lower = higher priority)
-    std::unordered_map<std::string, int> merge_rank_;
+    std::unordered_map<std::string, int64_t> merge_rank_;
 };
 
 }  // namespace tokenburst
