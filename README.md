@@ -135,6 +135,19 @@ This section supplements the maintainer-authored README above; it does not repla
 
 ---
 
+## Tests & Experiments
+
+Verified locally on Linux CPU (`2026-12-28`, Release build):
+
+| Check | Exact Command | Verified Result |
+|---|---|---|
+| CMake Release build (CPU) | `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j` | **Succeeded** |
+| CTest C++ unit & CLI suite | `ctest --test-dir build --output-on-failure` | **7/7 passed, 0 failed** (`0.03s`) |
+
+> Scope boundary: the 7/7 CTest suite verifies the local CPU C++ build and tokenizer/CLI tests. The README's RTX 3060 CUDA throughput (`1,969,230 tokens/sec`) and 39x speedup figures were **not** executed on GPU in this CPU-only environment and remain pending reproducible GPU benchmark verification.
+
+---
+
 ## Repository navigation
 
 [Alphabetical file index](FILE_INDEX.md)
