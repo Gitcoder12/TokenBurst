@@ -305,6 +305,61 @@ int main() {
               "reload clears stale merge_rank entries");
     }
 
+    // ---------- explicit merges.txt priority order ----------
+    {
+        TempFile m_vocab(
+            "merges_vocab.json",
+            "{\"a\": 0, \"b\": 1, \"c\": 2, \"ab\": 3, \"bc\": 4, \"abc\": 5}");
+        // Prioritize 'b c' BEFORE 'a b', so 'abc' must merge b+c -> bc first (not a+b).
+        TempFile m_rules("merges_rules.txt", "#version: 0.2\nb c\na b\n");
+        TempFile m_bad("merges_bad.txt", "invalid_line_without_space\n");
+
+        Tokenizer mtok;
+        CHECK(mtok.load(m_vocab.str(), m_rules.str()), "load vocab + explicit merges.txt");
+        CHECK(mtok.merge_count() == 2, "explicit merges.txt loaded 2 rules");
+        CHECK(mtok.encode("abc") == std::vector<int64_t>({0, 4}),
+              "explicit merges.txt enforces b+c priority over a+b");
+        CHECK(mtok.decode(mtok.encode("abc")) == "abc",
+              "explicit merges.txt round-trip decode matches");
+        CHECK(!mtok.load(m_vocab.str(), m_bad.str()),
+              "reject malformed merges.txt and preserve previous state");
+        CHECK(mtok.encode("abc") == std::vector<int64_t>({0, 4}),
+              "failed merges reload preserves prior merge table");
+    }
+
+    // ---------- parallel encode_batch exact determinism ----------
+    {
+        std::vector<std::string> batch;
+        const std::string base = "Tokenburst burns fast, its working.";
+        for (size_t i = 0; i < 64; ++i) {
+            batch.push_back((i % 2 == 0) ? base : (base + " " + base));
+        }
+        auto single = tok.encode_batch(batch, 1);
+        auto parallel = tok.encode_batch(batch, 4);
+        CHECK(single == parallel, "encode_batch(4 threads) matches single-threaded output exactly");
+        CHECK(single.size() == 64 && tok.decode(parallel[0]) == base,
+              "parallel encode_batch decodes cleanly");
+    }
+
+    // ---------- O(N log N) large-document stress + benchmark ----------
+    {
+        std::string large;
+        const std::string phrase = "Tokenburst burns fast, its working. ";
+        large.reserve(100000);
+        while (large.size() < 100000) {
+            large += phrase;
+        }
+        auto ids = tok.encode(large);
+        CHECK(!ids.empty() && ids.size() < large.size(),
+              "100KB document compresses via O(N log N) heap BPE");
+        CHECK(tok.decode(ids) == large,
+              "100KB document round-trip decode matches byte-for-byte");
+
+        BenchmarkResult bm = tok.benchmark("Tokenburst burns fast, its working.", 65536, 2);
+        CHECK(bm.roundtrip_ok && bm.total_bytes >= 65536 && bm.throughput_mb_per_sec > 0.0,
+              "benchmark() runs cleanly and verifies round-trip");
+    }
+
     printf("\n%d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }
