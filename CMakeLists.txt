@@ -22,11 +22,14 @@ function(tokenburst_apply_warnings target_name)
     endif()
 endfunction()
 
+find_package(Threads REQUIRED)
+
 add_library(tokenburst_core STATIC
     src/vocab.cpp
     src/tokenizer.cpp
 )
 target_include_directories(tokenburst_core PUBLIC src)
+target_link_libraries(tokenburst_core PUBLIC Threads::Threads)
 tokenburst_apply_warnings(tokenburst_core)
 
 add_executable(burst_cpu
@@ -57,6 +60,22 @@ add_test(NAME cli_encode_roundtrip
 set_tests_properties(cli_encode_roundtrip PROPERTIES
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     PASS_REGULAR_EXPRESSION "Decoded: Tokenburst burns fast, its working\\."
+)
+
+add_test(NAME cli_encode_json
+    COMMAND burst_cpu --vocab data/vocab.json --json "Tokenburst burns fast, its working."
+)
+set_tests_properties(cli_encode_json PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    PASS_REGULAR_EXPRESSION "\"decoded\":\"Tokenburst burns fast, its working\\.\""
+)
+
+add_test(NAME cli_benchmark_json
+    COMMAND burst_cpu --vocab data/vocab.json --benchmark 32768 --threads 2 --json
+)
+set_tests_properties(cli_benchmark_json PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    PASS_REGULAR_EXPRESSION "\"roundtrip_ok\":true"
 )
 
 add_test(NAME cli_missing_vocab_arg COMMAND burst_cpu --vocab)
